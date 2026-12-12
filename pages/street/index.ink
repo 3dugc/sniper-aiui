@@ -6,8 +6,26 @@ const width = 480, height = 320;
 const fallbackFrameMs = 1000 / 30;
 const now = typeof performance !== 'undefined' && typeof performance.now === 'function'
   ? () => performance.now() : () => Date.now();
-const p95 = sorted => sorted[Math.ceil(sorted.length * .95) - 1] || 0;
-const ascending = (a,b) => a-b;
+// Timings are reported to the nearest ms. Count them in-place so collecting
+// the 5-second diagnostics never needs an array sort on the display thread.
+function timings() {
+  const bins = new Uint16Array(256);
+  return {
+    count:0, max:0, over100:0,
+    add(ms) {
+      bins[Math.min(255,Math.round(ms))]++;
+      this.count++;
+      if (ms>this.max) this.max=ms;
+      if (ms>100) this.over100++;
+    },
+    p95() {
+      let n=Math.ceil(this.count*.95);
+      for (let i=0;i<bins.length;i++) if ((n-=bins[i])<=0) return i;
+      return 255;
+    },
+    clear() { bins.fill(0); this.count=0; this.max=0; this.over100=0; }
+  };
+}
 
 export default {
   data: { message:'正在打开雨后站台' },
@@ -58,9 +76,9 @@ export default {
     this.deadline = this.previous;
     this.windowStart = this.previous;
     this.lastFlush = null;
-    this.samples = [];
-    this.drawTimes = [];
-    this.flushTimes = [];
+    this.samples = timings();
+    this.drawTimes = timings();
+    this.flushTimes = timings();
     this.useRAF = typeof requestAnimationFrame === 'function' && typeof cancelAnimationFrame === 'function';
     this.renderNext = () => this.frame();
     this.frame();
@@ -86,22 +104,19 @@ export default {
     const drawn = now();
     this.ctx.flush();
     const end = now();
-    if (this.lastFlush !== null) this.samples.push(end - this.lastFlush);
+    if (this.lastFlush !== null) this.samples.add(end - this.lastFlush);
     this.lastFlush = end;
-    this.drawTimes.push(drawn - began);
-    this.flushTimes.push(end - drawn);
+    this.drawTimes.add(drawn - began);
+    this.flushTimes.add(end - drawn);
     const windowMs = end - this.windowStart;
-    if (windowMs >= 5000 && this.samples.length) {
-      this.samples.sort(ascending);
-      this.drawTimes.sort(ascending);
-      this.flushTimes.sort(ascending);
-      console.log('[street-demo] frames', this.bench || 'live', this.samples.length, 'ms', Math.round(windowMs),
-        'p95', Math.round(p95(this.samples)), 'draw95', Math.round(p95(this.drawTimes)), 'flush95', Math.round(p95(this.flushTimes)),
+    if (windowMs >= 5000 && this.samples.count) {
+      console.log('[street-demo] frames', this.bench || 'live', this.samples.count, 'ms', Math.round(windowMs),
+        'p95', this.samples.p95(), 'draw95', this.drawTimes.p95(), 'flush95', this.flushTimes.p95(),
         'pan', pan.toFixed(3), 'scene', this.elapsed.toFixed(1),
-        'max', Math.round(this.samples[this.samples.length-1]), 'over100', this.samples.filter(gap => gap > 100).length);
-      this.samples.length = 0;
-      this.drawTimes.length = 0;
-      this.flushTimes.length = 0;
+        'max', Math.round(this.samples.max), 'over100', this.samples.over100);
+      this.samples.clear();
+      this.drawTimes.clear();
+      this.flushTimes.clear();
       this.windowStart = end;
     }
     if (this.useRAF) {

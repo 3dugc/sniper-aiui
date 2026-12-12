@@ -1,3 +1,5 @@
+import {drawCat} from './cat.js';
+
 // Ink uses a 480 × 320 viewport. Anchor positions are in the same 1536 × 1024
 // coordinate system as the crowd, independent of the PNG resolution.
 async function localFile(name) {
@@ -47,7 +49,12 @@ function ripple(ctx,x,y,phase,duration,maxRadius) {
   }
 }
 
-function paintSteam(ctx,scene,camera,time) {
+// Two scales of gusts are shared by drifting steam, drops and foreground leaves.
+function breeze(t) {
+  return Math.sin(.83*t)*.62+Math.sin(1.91*t+.4)*.28+Math.sin(3.6*t)*.1;
+}
+
+function paintSteam(ctx,scene,camera,time,wind) {
   const x=scene.steam.x-camera;
   if (x < -32 || x > scene.width+136) return;
   const y=scene.steam.y;
@@ -57,8 +64,8 @@ function paintSteam(ctx,scene,camera,time) {
     const age=(time+i*1.15)%8.4;
     if (age>3.35) continue;
     const p=age/3.35;
-    const startX=x-96*p*p;
-    const startY=y-81*p-4;
+    const startX=x-(89-38*wind)*p*p+7*p*Math.sin(9*p+i);
+    const startY=y-84*p-4+6*p*Math.sin(time*2+i);
     const size=.34+1.2*p;
     ctx.lineWidth=2.7+3.4*p;
     ctx.globalAlpha=.54*Math.sin(Math.PI*p)*(1-.35*p);
@@ -70,58 +77,29 @@ function paintSteam(ctx,scene,camera,time) {
   }
 }
 
-function paintLanterns(ctx,scene,offset,time) {
-  ctx.fillStyle='#00ff00';
-  ctx.strokeStyle='#00db00';
-  ctx.lineCap='round';
-  for (let i=0;i<scene.lanterns.length;i++) {
-    const lantern=scene.lanterns[i];
-    const x=lantern.x-offset, wetX=lantern.wetX-offset;
-    if (Math.max(x,wetX)<-48 || Math.min(x,wetX)>scene.width+48) continue;
-    const phase=time*(1.15+.09*i)+2.4*i;
-    const breath=.52+.30*Math.sin(phase)+.17*Math.sin(phase*2.4+.9);
-    ctx.globalAlpha=.11+.37*breath;
-    const y=lantern.y;
-    ctx.beginPath();
-    ctx.moveTo(x-4.3,y-5);
-    ctx.lineTo(x+4.3,y-5);
-    ctx.lineTo(x+2.4,y+9);
-    ctx.lineTo(x-2.4,y+9);
-    ctx.closePath();
-    ctx.fill();
-    // Short, offset streaks read as broken reflections on wet stone.
-    ctx.lineWidth=2.2;
-    for (let row=0;row<3;row++) {
-      const wave=Math.sin(phase*1.8-1.65*row);
-      const halfWidth=10+4*row+5*wave;
-      const streakX=wetX+5*Math.sin(phase-1.7*row);
-      const streakY=lantern.wetY+16*row;
-      ctx.globalAlpha=(.12+.24*breath)*(1-.23*row);
-      ctx.beginPath();
-      ctx.moveTo(streakX-halfWidth,streakY);
-      ctx.lineTo(streakX+halfWidth,streakY);
-      ctx.stroke();
-    }
-  }
-}
-
 function rain(ctx,scene,offset,time) {
   for (const e of scene.eaves) {
     const x=e.x-offset;
     if (x < -32 || x>scene.width+32) continue;
     const phase=(time+e.offset)%e.interval;
+    if(phase>=1.76)continue;
+    // Sample the wind at release so that the ripple stays put after impact.
+    const drift=13*breeze(time-phase);
     if (phase<.61) {
       const p=phase/.61,y=e.top+(e.ground-e.top)*p**1.65;
+      const dx=x+drift*p*p;
       ctx.globalAlpha=.68*Math.min(1,p*9);ctx.strokeStyle='#00ee00';ctx.lineWidth=2.4;
-      ctx.beginPath();ctx.moveTo(x-1.6,y-6-12*p);ctx.lineTo(x,y);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(dx-drift*p*.1,y-6-12*p);ctx.lineTo(dx,y);ctx.stroke();
     } else if (phase<1.76) {
       const age=phase-.61;
       if (age<.17) {
         ctx.globalAlpha=.66*(1-age/.17);
         ctx.fillStyle='#00f600';
-        ctx.fillRect(x-2,e.ground-2,4,3);
+        const u=age/.17,dy=e.ground-42*u*(1-u);
+        ctx.fillRect(x+drift-14*u-2,dy,4,3);
+        ctx.fillRect(x+drift+16*u,dy+1,3,3);
       }
-      ripple(ctx,x,e.ground,age,1.15,29);
+      ripple(ctx,x+drift,e.ground,age,1.15,29);
     }
   }
   for (const p of scene.puddles) {
@@ -132,46 +110,137 @@ function rain(ctx,scene,offset,time) {
   }
 }
 
+// One atlas serves the entire scene. Its source rectangles scale for film exports.
+function drawStars(ctx,scene,fx,k,skyX,time) {
+  for(let i=0;i<scene.stars.length;i++){
+    const star=scene.stars[i],x=star[0]-skyX;
+    if(x< -24 || x>scene.width+24) continue;
+    const a=(time*.23+i*.39)%1;
+    if(a>.4)continue;
+    const light=Math.sin(a*Math.PI/.4),size=17+32*light;
+    ctx.globalAlpha=.82*light;
+    ctx.drawImage(fx,104*k,0,64*k,64*k,x-size/2,star[1]-size/2,size,size);
+  }
+}
+
+function lanternLight(ctx,scene,fx,k,offset,time) {
+  for(let i=0;i<scene.lanterns.length;i++){
+    const lamp=scene.lanterns[i],x=lamp.x-offset;
+    if(x< -76 || x>scene.width+76)continue;
+    const phase=time*(1.15+.09*i)+2.4*i;
+    const breath=.52+.30*Math.sin(phase)+.17*Math.sin(phase*2.4+.9);
+    ctx.globalAlpha=.15+.46*breath;
+    ctx.drawImage(fx,0,0,96*k,96*k,x-60,lamp.y-60,120,120);
+    const spread=77+19*Math.sin(phase+.6);
+    ctx.globalAlpha=.43+.5*breath;
+    ctx.drawImage(fx,102*k,72*k,122*k,54*k,
+      x-spread*.5+5*Math.sin(phase),lamp.wetY-18,spread,67+9*Math.sin(phase*1.9));
+  }
+}
+
+function leaves(ctx,fx,k,camera,t,wind) {
+  // A breeze occasionally dislodges a leaf on each side of the platform.
+  for(let i=0;i<5;i++){
+    const age=(t+3.65*i)%(13.7+1.6*i);
+    if(age>8)continue;
+    const p=age/8,side=i%2===0?1:-1;
+    const x=(side>0 ? 115+68*i : 2975-61*i)-camera*1.04+
+      side*(265*p+81*Math.sin(9*p+i*.8))+28*wind;
+    if(x< -26||x>1562)continue;
+    const y=88+p*751-23*Math.cos(18*p+i);
+    const size=27+4*i;
+    ctx.save();ctx.globalAlpha=.83*Math.min(1,p*7,(1-p)*6);
+    ctx.translate(x,y);ctx.rotate(side*(.88*Math.cos(9*p+i)+.42)+wind*.5);
+    const height=size*(.12+.44*Math.abs(Math.cos(p*12+i)));
+    ctx.drawImage(fx,169*k,12*k,73*k,40*k,-size/2,-height/2,size,height);
+    ctx.restore();
+  }
+}
+
+function swifts(ctx,scene,track,fx,k,camera,time) {
+  const age=(time+26)%30;
+  if(age>=15)return;
+  const {fps,count}=scene.flight;
+  const sample=age*fps,tick=Math.floor(sample),u=sample-tick;
+  for(let i=0;i<count;i++){
+    const a=(tick*count+i)*2,b=a+count*2;
+    const x=(track[a]+(track[b]-track[a])*u)/8-camera*.51;
+    if(x< -26 || x>scene.width+26)continue;
+    const y=(track[a+1]+(track[b+1]-track[a+1])*u)/8;
+    const beat=age*(2.7+.13*i)+i*.39;
+    const flap=(beat%3.2)<1.65 ? Math.round(1-Math.cos(beat*tau)) : 1;
+    const size=48-4*i;
+    ctx.globalAlpha=.85-.09*i;
+    ctx.drawImage(fx,flap*32*k,96*k,32*k,32*k,x-size/2,y-size/2,size,size);
+  }
+}
+
+function passengers(ctx,scene,fx,k,offset,t) {
+  for(let i=0;i<scene.cars.length;i++){
+    const car=scene.cars[i],first=car[0][0],last=car[car.length-1][1];
+    if(last<offset || first>offset+scene.width)continue;
+    const age=(t+8.4*i+1.4)%(15+2*i);
+    if(age>8.8)continue;
+    const p=age/8.8;
+    const x=first-31+(last-first+31)*(i===1?1-p:p);
+    const head=517+1.3*Math.cos(age*10.6);
+    ctx.globalAlpha=.80;
+    for(let j=0;j<car.length;j++){
+      const l=Math.max(x,car[j][0]),r=Math.min(x+31,car[j][1]);
+      if(r-l<.5)continue;
+      ctx.drawImage(fx,(227+(l-x)*26/31)*k,93*k,(r-l)*26/31*k,31*k,
+        l-offset,head,r-l,553-head);
+    }
+  }
+}
+
 export async function loadBackdrop() {
   const scene=await (await localFile('bg-scene.json')).json();
+  const flight=new Int16Array(await (await localFile('swifts.bin')).arrayBuffer());
+  if(flight.length!==scene.flight.count*scene.flight.frames*2)throw Error('飞鸟轨迹不完整');
   const images=[];
   try {
-    for (const layer of scene.layers) images.push(await createImageBitmap(await (await localFile(layer.name)).blob()));
+    for(const file of [scene.layers[0].name,scene.layers[1].name,scene.fx,'cat.png']){
+      images.push(await createImageBitmap(await (await localFile(file)).blob()));
+    }
   } catch(error) {
     for (const image of images) image.close?.();
     throw error;
   }
+  const [sky,station,fx,cat]=images,k=fx.width/256;
+  const {width,height,clock}=scene;
+  const skyLayer=scene.layers[0],skyCrop=sky.width/(1+skyLayer.rate);
+  const stationCrop=station.width/(1+scene.stationRate);
   function drawBackdrop(ctx,w,h,pan=0,elapsed=0) {
-    const width=scene.width,height=scene.height;
     const camera=Math.max(0,Math.min(1,pan))*width;
     const offset=camera*scene.stationRate;
-    ctx.fillStyle='#000000';
-    ctx.fillRect(0,0,w,h);
-    for (let i=0;i<images.length;i++) {
-      const layer=scene.layers[i],image=images[i];
-      // Steam sits on the track side of the cutout arches.
-      if (layer.name==='bg-station.png') {
-        ctx.save();
-        ctx.scale(w/width,h/height);
-        paintSteam(ctx,scene,offset,elapsed);
-        ctx.restore();
-      }
-      const crop=image.width/(1+layer.rate);
-      const sx=(image.width-crop)*camera/width;
-      ctx.drawImage(image,sx,0,crop,image.height,
-        0,layer.top*h/height,w,layer.height*h/height);
-    }
+    ctx.fillStyle='#000000';ctx.fillRect(0,0,w,h);
     ctx.save();ctx.scale(w/width,h/height);
-    const clock=scene.clock,clockX=clock.x-offset;
-    if (clockX>=-clock.radius && clockX<=width+clock.radius) paintClock(ctx,clockX,clock,elapsed);
-    paintLanterns(ctx,scene,offset,elapsed);
+    ctx.drawImage(sky,(sky.width-skyCrop)*camera/width,0,skyCrop,sky.height,
+      0,0,width,skyLayer.height);
+    drawStars(ctx,scene,fx,k,camera*skyLayer.rate,elapsed);
+    swifts(ctx,scene,flight,fx,k,camera,elapsed);
+    paintSteam(ctx,scene,offset,elapsed,breeze(elapsed));
+    ctx.globalAlpha=1;
+    ctx.drawImage(station,(station.width-stationCrop)*camera/width,0,stationCrop,station.height,
+      0,0,width,height);
+    const clockX=clock.x-offset;
+    if(clockX>=-clock.radius && clockX<=width+clock.radius) paintClock(ctx,clockX,clock,elapsed);
+    passengers(ctx,scene,fx,k,offset,elapsed);
+    lanternLight(ctx,scene,fx,k,offset,elapsed);
     rain(ctx,scene,offset,elapsed);
     ctx.restore();
   }
+  function foreground(ctx,scale,pan,t) {
+    ctx.save();ctx.scale(scale,scale);
+    drawCat(ctx,cat,width*pan,t);
+    leaves(ctx,fx,k,width*pan,t,breeze(t));
+    ctx.restore();
+  }
   return {
-    drawBackdrop,
+    drawBackdrop,foreground,
     releaseBackdrop() {
-      for (const image of images) image.close?.();
+      for(const image of images)image.close?.();
       images.length=0;
     }
   };
