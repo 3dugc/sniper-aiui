@@ -177,6 +177,49 @@ function swifts(ctx,scene,track,fx,k,camera,time) {
   }
 }
 
+// The two paper cranes open a path through the night sky. The whales share
+// one small atlas. A calf follows the same swell, one beat behind its mother.
+function moonTide(ctx,whales,fx,k,skyX,age) {
+  const t=age-5.6;
+  if(t<=0 || t>=9)return;
+  const sw=whales.width/5, sh=whales.height/4;
+  const origin=1404-skyX;
+  const emerge=Math.min(t*.85,1);
+  const light=emerge*emerge*(3-2*emerge)*Math.min(1,(9-t)*.72);
+  const swim=t*.93;
+  const x=origin-139*t+27*Math.sin(swim);
+  const y=106+34*Math.sin(swim+.6);
+  if(x>1820||x< -605)return;
+  ctx.save();
+  // Sparkles remain in world space and dim as the tail moves away.
+  for(let i=1;i<=7;i++){
+    const lag=(i*.17+t*.55)%1.22;
+    const px=x+148*emerge+lag*173;
+    if(px<0||px>1536)continue;
+    const py=y+28*Math.sin(i*5.64+t*2)-lag*29;
+    const size=i%3?18:29;
+    ctx.globalAlpha=.8*light*Math.sin(lag*2.575);
+    ctx.drawImage(fx,104*k,0,64*k,64*k,px-size/2,py-size/2,size,size);
+  }
+  for(let i=1;i>=0;i--){
+    const q=t-i*1.45;
+    if(q<=0)continue;
+    const sx=i?x+226+17*Math.sin(swim*1.45):x;
+    const sy=i?y+48+23*Math.sin(swim-1.1):y;
+    const zoom=Math.min(1,q*.64),dive=1-Math.min(1,Math.max(0,q-6.4)*.38);
+    const w=(i?163:398)*(.12+.88*zoom*zoom*(3-2*zoom))*dive;
+    if(w<2||sx< -w*.5||sx>1536+w*.5)continue;
+    const f=Math.floor(q*(i?15.5:11.8))%20;
+    ctx.save();
+    ctx.translate(sx,sy);
+    ctx.rotate(-.21*Math.cos(swim+.6)+.04*Math.sin(q*4));
+    ctx.globalAlpha=light*(i?.76*Math.min(1,q*1.8):1);
+    ctx.drawImage(whales,f%5*sw,Math.floor(f/5)*sh,sw,sh,-w*.5,-w*.25,w,w*.5);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 function passengers(ctx,scene,fx,k,offset,t,shift) {
   for(let i=0;i<scene.cars.length;i++){
     const car=scene.cars[i],first=car[0][0],last=car[car.length-1][1];
@@ -188,8 +231,8 @@ function passengers(ctx,scene,fx,k,offset,t,shift) {
     const head=517+1.3*Math.cos(age*10.6);
     ctx.globalAlpha=.80;
     for(let j=0;j<car.length;j++){
-      const l=Math.max(x,car[j][0],scene.rail.x-shift);
-      const r=Math.min(x+31,car[j][1],scene.rail.x+scene.rail.width-shift);
+      const l=Math.max(x,car[j][0],scene.rail.x-shift,offset);
+      const r=Math.min(x+31,car[j][1],scene.rail.x+scene.rail.width-shift,offset+scene.width);
       if(r-l<.5)continue;
       ctx.drawImage(fx,(227+(l-x)*26/31)*k,93*k,(r-l)*26/31*k,31*k,
         l-offset,head,r-l,553-head);
@@ -259,14 +302,14 @@ export async function loadBackdrop() {
   const images=[];
   try {
     for(const file of [scene.layers[0].name,scene.layers[1].name,scene.fx,'cat.png',
-      'express.png','gestures.png','crane.png','bay.png','reactions.png']){
+      'express.png','gestures.png','crane.png','bay.png','reactions.png','whale.png']){
       images.push(await createImageBitmap(await (await localFile(file)).blob()));
     }
   } catch(error) {
     for (const image of images) image.close?.();
     throw error;
   }
-  const [sky,station,fx,cat,train,cast,crane,bay,onlookers]=images,k=fx.width/256;
+  const [sky,station,fx,cat,train,cast,crane,bay,onlookers,whales]=images,k=fx.width/256;
   const origami=createOrigami(poses,cast,crane,fx,reactions,onlookers);
   const {width,height,clock}=scene;
   const skyLayer=scene.layers[0],skyCrop=sky.width/(1+skyLayer.rate);
@@ -280,6 +323,7 @@ export async function loadBackdrop() {
       0,0,width,skyLayer.height);
     drawStars(ctx,scene,fx,k,camera*skyLayer.rate,elapsed);
     swifts(ctx,scene,flight,fx,k,camera,elapsed);
+    if(event&&event.moonrise)moonTide(ctx,whales,fx,k,camera*skyLayer.rate,event.age);
     express(ctx,scene,train,bay,fx,k,offset,elapsed);
     ctx.globalAlpha=1;
     ctx.drawImage(station,(station.width-stationCrop)*camera/width,0,stationCrop,station.height,

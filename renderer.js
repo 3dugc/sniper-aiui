@@ -109,7 +109,7 @@ export async function loadStreet() {
     }
     visible.length=shown;
     visible.sort(byDepth);
-    const lead=event && leads[event.actor];
+    const lead=event && event.age<6.97 && leads[event.actor];
     if(lead){
       body.center=(lead.lastX*.25-worldWidth*(pan+.5))*lead.factor+worldWidth*.5;
       body.foot=lead.y*.25;
@@ -130,10 +130,11 @@ export async function loadStreet() {
         item.x,-foot-rh,item.w,rh);
     }
     ctx.restore();
+    const acting=event && event.age<backgrounds.origami.actingUntil;
     for (let i=0;i<shown;i++) {
       const item=visible[i],tex=item.tex;
-      if (item===lead && backgrounds.origami.pose(ctx,body,event,scale))continue;
-      if (event && item.reaction && backgrounds.origami.reaction(ctx,item,event,elapsed,scale))continue;
+      if (acting && item===lead && backgrounds.origami.pose(ctx,body,event,scale))continue;
+      if (acting && item.reaction && backgrounds.origami.reaction(ctx,item,event,elapsed,scale))continue;
       ctx.drawImage(sheets[tex[0]],tex[1],tex[2],tex[3],tex[4],item.x,item.top,item.w,item.h);
     }
     backgrounds.foreground(ctx,scale,pan,elapsed,lead?event:null,body);

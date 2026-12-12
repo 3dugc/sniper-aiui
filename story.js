@@ -10,8 +10,11 @@ export class StationStory {
     this.last = -1;
     this.west = -Infinity;
     this.east = -Infinity;
+    this.lastPan = NaN;
     this.canStart = true;
     this.event.actor = '';
+    this.visited = 0;
+    this.event.moonrise = false;
   }
   sample(pan,time) {
     if(time < this.last)this.reset();
@@ -20,11 +23,12 @@ export class StationStory {
       this.at=time;
     }
     this.last=time;
-    if(Math.abs(pan-this.lastPan)>.18)this.canStart=true;
+    const moved=Math.abs(pan-this.lastPan);
+    if(moved>.18 || (moved>.10 && (pan<=.5)!==(this.lastPan<=.5)))this.canStart=true;
     const evt=this.event;
     if(evt.actor) {
       evt.age=time-this.begin;
-      if(evt.age<7.3)return evt;
+      if(evt.age<(evt.moonrise?14.8:7.3))return evt;
       evt.actor='';
       this.at=time;
     }
@@ -39,6 +43,9 @@ export class StationStory {
     evt.actor=west?'conductor':'courier';
     evt.side=west?1:-1;
     evt.age=0;
+    this.visited|=west?1:2;
+    evt.moonrise=this.visited===3;
+    if(evt.moonrise)this.visited=0;
     if(west)this.west=time;
     else this.east=time;
     this.begin=time;
@@ -157,5 +164,10 @@ export function createOrigami(poses,cast,crane,fx,reactions,onlookers) {
     }
     return false;
   }
-  return {pose,paper,reaction,roles:reactions.actors};
+  let actingUntil=Math.max(poses.conductor.length,poses.courier.length)/poses.fps;
+  for(const id in reactions.actors){
+    const role=reactions.actors[id];
+    actingUntil=Math.max(actingUntil,role.delay+role.frames.length/reactions.fps);
+  }
+  return {pose,paper,reaction,roles:reactions.actors,actingUntil};
 }

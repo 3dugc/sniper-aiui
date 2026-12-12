@@ -84,12 +84,19 @@ canvas.onpointermove=e=>{
 canvas.onlostpointercapture=()=>{drag=null};
 document.onvisibilitychange=()=>{last=0};
 loadStreet().then(stage=>{
-  hint.textContent='左右拖动，在钟楼或检票口停留两秒';
+  const welcome='左右拖动，在钟楼或检票口停留两秒';
+  hint.textContent=welcome;
   function frame(at){
     const dt=last?Math.max(0,(at-last)/1000):0;
     last=at;t+=dt;
     const view=look.update(Math.min(.25,dt));
-    stage.draw(ctx,canvas.width,canvas.height,view,t,story.sample(view,t));
+    const cue=story.sample(view,t);
+    stage.draw(ctx,canvas.width,canvas.height,view,t,cue);
+    const label=cue?.moonrise&&cue.age>=5.3?'两只纸鹤都飞向了月亮，抬头看看':
+      cue&&cue.age<5.3?'跟着纸鹤，看看它要飞去哪里':
+      story.visited===1?'去检票口停一会儿，找另一只纸鹤':
+      story.visited===2?'到钟楼下停一会儿，找另一只纸鹤':welcome;
+    if(hint.textContent!==label)hint.textContent=label;
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
