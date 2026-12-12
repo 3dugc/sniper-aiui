@@ -1,0 +1,22 @@
+{
+  "name": "sniper-aiui-voice",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "examples/server"
+  ],
+  "scripts": {
+    "start:sniper": "node --env-file-if-exists=examples/server/.env.shengwang scripts/start-night-line.js --sniper",
+    "pack:sniper": "node scripts/pack.js",
+    "web:sniper-phone": "node --env-file-if-exists=examples/server/.env.shengwang examples/sniper-phone/server.js",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@yodaos-pkg/aix-cli": "0.13.0"
+  }
+}

@@ -1,0 +1,19 @@
+FROM node:24-bookworm-slim
+
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY examples/server/package.json ./examples/server/
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --no-audit --no-fund
+
+COPY scripts/ ./scripts/
+COPY sdk/ ./sdk/
+COPY examples/server/*.js ./examples/server/
+COPY LICENSE ./
+
+ENV NODE_ENV=production \
+    NIGHT_LINE_HOST=0.0.0.0 \
+    NIGHT_LINE_PORT=8800 \
+    CAPTION_MODE=history
+USER node
+EXPOSE 8800
+CMD ["node", "scripts/start-night-line.js", "--sniper"]

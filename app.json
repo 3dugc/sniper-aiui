@@ -1,9 +1,11 @@
 {
   "agentName": "狙击手",
-  "agentDesc": "深圳黑客松参赛项目。在雨后末班车站观察街景与候车人群。",
+  "agentDesc": "在雨后站台接收声网任务来电，进入虚构的狙击关并取得后续情报。",
   "nativeVersion": "1.0.0",
   "inkVersion": ">=0.21.0",
-  "pages": ["pages/index/index", "pages/street/index"],
+  "pages": ["pages/index/index", "pages/street/index", "pages/mission/index"],
+  "permissions": ["INTERNET", "RECORD_AUDIO"],
+  "lifetime": "scene",
   "window": {
     "navigationBarTitleText": "狙击手"
   }

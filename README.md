@@ -1,6 +1,6 @@
 # 狙击手
 
-深圳黑客松 Rokid AIUI 项目。首页轻拍镜腿进入「雨后站台」，左右转头或滑动镜腿可以观察站台。
+深圳黑客松 Rokid AIUI 项目。首页轻拍进入「两盏灯 · 任务来电」，滑动可以选择独立的「雨后站台」。接听后默认静音，轻拍开麦可问「完成后找什么？」。听清后可以说「收到」，也可以滑到「开始游戏」并轻拍。按简报核对记号，完成后查看情报并接下一通电话。两关沿用同一局记录。
 
 `pages/street/index.ink` 是街景入口。`assets/` 包含打包所需的全景图层和人物动作素材，可以直接构建。
 
@@ -20,20 +20,28 @@
 
 用 Node.js 24 和 `@napi-rs/canvas` 0.1.100 运行 `node tools/check-scene.cjs`。脚本只读本地素材，按 480 × 320 绘制完整的 66 秒循环，检查单绿画面、人物脚步、列车进出、两次停留、剪纸动画和资源释放。末尾可以传入已解压的 AIX 目录，复查打包后的脚本与素材。检查工具和预览生成器都不会进入眼镜安装包。
 
-## 构建与真机调试
+## 运行《两盏灯》
 
-使用 Rokid AIX CLI 0.13.0 和 Ink 0.21.0 或更高版本。在仓库根目录执行以下命令。
+使用 Node.js 24。进入 `voice` 目录运行 `npm ci` 和 `npm test`。在 `voice/examples/server/.env.shengwang` 配置 `AGORA_APP_ID`、`AGORA_APP_CERTIFICATE`、`AGORA_AREA=CN`、`AGORA_AGENTS_API_BASE_URL=https://api.sd-rtn.com`、`AGORA_WHIP_BASE_URL` 和独立的随机 `BACKEND_API_TOKEN`（至少 24 个无空格字符）。在同目录的 `.env.next-router` 配置 `NEXT_ROUTER_API_KEY`。声网对话式 AI 通过参赛网关使用 MiniMax-M3 和 Qwen TTS。
+
+### USB 真机测试
+
+在 Mac 上连接开启开发调试的 Rokid 眼镜，允许 USB 调试，双击 `tools/test-glasses.command`。它负责检查服务、打包、转发本机 8800 端口、安装并打开来电页。首次接听需允许麦克风权限。测试期间保持服务运行并连接 USB。
+
+### 网页测试
+
+从 `voice` 目录运行 `npm run start:sniper`，另开终端运行 `npm run web:sniper-phone`，访问 `http://127.0.0.1:8801/`。网页使用声网 Web RTC，眼镜使用原生 WHIP，双方共用任务接口和语音简报。网页里的「本地试听」只播放演示简报。
+
+### CI 和 Portainer
+
+GitHub Actions 会执行测试、用临时参数打包检查 AIX、构建 linux/amd64 服务镜像，并验证容器鉴权、来电和语音预约清理。推送到 `develop`、`main` 或 `publish` 时，使用组织的 `TENCENT_REGISTRY_USERNAME` 和 `TENCENT_REGISTRY_PASSWORD` 发布到 `hkccr.ccs.tencentyun.com/plugins/sniper-aiui` 的同名标签。`publish` 同时更新 `latest`。工作流摘要包含可供部署的镜像摘要。
+
+在 Portainer 中使用 `deploy/portainer.yml` 创建独立 Stack。需要外部 Docker 网络 `proxy`、Traefik 的 `websecure` 入口和可用的 HTTPS 域名。用 `SNIPER_HOST` 设置裸域名，用 `SNIPER_IMAGE` 指定 CI 验证的镜像全名和摘要，在运行时注入声网 App ID、证书、参赛网关密钥和设备服务令牌。服务通过 8800 端口提供 API。游戏与通话状态在内存中，试玩阶段使用一个实例。容器按需拉取声网对话历史作为字幕，可能比语音稍晚。
+
+检查 `https://你的域名/healthz` 返回 `ready: true` 和 `modelProvider: next-router`。从 `voice` 目录运行以下命令，使用与云端相同的 `BACKEND_API_TOKEN` 生成眼镜包。
 
 ```sh
-npx --yes --package @yodaos-pkg/aix-cli@0.13.0 aix check .
-npx --yes --package @yodaos-pkg/aix-cli@0.13.0 aix pack . -o ../sniper-aiui.aix --engine '>=0.21.0'
+GLASSES_BACKEND_URL=https://voice.example.com npm run pack:sniper
 ```
 
-用数据线连接眼镜并启用开发调试。将 `SERIAL` 换成 `adb devices -l` 显示的设备序列号。
-
-```sh
-npx --yes --package @yodaos-pkg/aix-cli@0.13.0 aix install ../sniper-aiui.aix --serial SERIAL
-npx --yes --package @yodaos-pkg/aix-cli@0.13.0 aix launch-page ../sniper-aiui.aix pages/index/index --serial SERIAL
-```
-
-将最后一条命令中的页面换成 `pages/street/index`，可直接进入街景。
+把示例地址替换成实际 HTTPS 地址。输出文件为 `dist/sniper-missions-cloud.aix`，安装后眼镜联网即可使用。安装包含派生的测试访问令牌，仅用于授权的测试设备。仓库和镜像均不包含实际运行凭据。

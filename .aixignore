@@ -2,5 +2,14 @@ README.md
 .DS_Store
 .git/
 .git/**
+.github/
+.github/**
+.gitignore
+voice/
+voice/**
+deploy/
+deploy/**
+dist/
+dist/**
 tools/
 tools/**

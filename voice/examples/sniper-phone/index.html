@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>狙击手 · 两盏灯</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./phone.css">
+  <script type="module" src="./phone.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="masthead">
+      <p class="project">狙击手</p>
+      <p id="chapter" class="chapter">第 1 / 2 关</p>
+    </header>
+
+    <section id="call" class="call" data-mode="idle" aria-labelledby="call-title">
+      <p id="network" class="network">声网 · 实时语音</p>
+      <div id="dial" class="dial" aria-hidden="true">
+        <span class="dial-core"><i></i><i></i><i></i><i></i><i></i></span>
+      </div>
+      <div class="caller">
+        <h1 id="call-title" aria-live="polite">组织来电</h1>
+        <p id="call-detail" class="detail">接听联络员的任务简报。</p>
+      </div>
+      <div id="talk" class="talk" hidden>
+        <div class="talk-control">
+          <button id="mic" type="button" class="secondary" aria-pressed="false" aria-describedby="mic-status">开麦</button>
+          <span id="mic-status" class="mic-status" aria-live="polite">麦克风已关闭</span>
+        </div>
+        <p class="talk-hint">可以问「要核对什么？」或「完成后找什么？」</p>
+      </div>
+      <section id="scope" class="scope" aria-label="取景游戏" hidden>
+        <div id="scope-preview" class="scope-preview" data-locked="false">
+          <div class="scope-glass">
+            <span id="scope-symbol" class="scope-symbol" aria-hidden="true"></span>
+          </div>
+          <p id="scope-location" class="scope-location" aria-live="polite"></p>
+        </div>
+        <div class="zones" aria-label="取景窗口">
+          <button id="zone-left" class="secondary" type="button" aria-pressed="false">左侧</button>
+          <button id="zone-center" class="secondary" type="button" aria-pressed="false">中央</button>
+          <button id="zone-right" class="secondary" type="button" aria-pressed="false">右侧</button>
+        </div>
+        <p id="scope-feedback" class="scope-feedback" aria-live="polite"></p>
+      </section>
+      <section id="intel" class="intel" aria-labelledby="intel-title" hidden>
+        <p id="intel-code" class="intel-code"></p>
+        <h2 id="intel-title"></h2>
+        <p id="intel-text"></p>
+      </section>
+      <div class="actions">
+        <button id="answer" type="button">接听</button>
+        <button id="claim" type="button" hidden>开始游戏</button>
+        <button id="retry" type="button" hidden>重拨</button>
+        <button id="replay" type="button" class="secondary" hidden>重听</button>
+        <button id="hangup" type="button" class="secondary" hidden>挂断</button>
+        <button id="reset" type="button" class="secondary" hidden>再测一次</button>
+        <button id="trigger" type="button" hidden>锁定</button>
+        <button id="advance" type="button" hidden>等下一通电话</button>
+      </div>
+      <button id="rehearse" type="button" class="text-button">本地试听</button>
+      <p id="notice" class="notice" role="status" hidden></p>
+    </section>
+
+    <details id="briefing-panel" class="record" hidden>
+      <summary>任务简报</summary>
+      <p id="briefing"></p>
+    </details>
+    <details class="record">
+      <summary>测试记录</summary>
+      <ol id="log" aria-live="polite"></ol>
+    </details>
+  </main>
+</body>
+</html>

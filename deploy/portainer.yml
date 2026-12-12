@@ -1,0 +1,36 @@
+services:
+  sniper-voice:
+    image: ${SNIPER_IMAGE:-hkccr.ccs.tencentyun.com/plugins/sniper-aiui:develop}
+    restart: unless-stopped
+    stop_grace_period: 25s
+    networks:
+      - proxy
+    environment:
+      AGORA_APP_ID: ${AGORA_APP_ID:?Set AGORA_APP_ID}
+      AGORA_APP_CERTIFICATE: ${AGORA_APP_CERTIFICATE:?Set AGORA_APP_CERTIFICATE}
+      AGORA_AREA: CN
+      AGORA_AGENTS_API_BASE_URL: https://api.sd-rtn.com
+      AGORA_WHIP_BASE_URL: ${AGORA_WHIP_BASE_URL:-https://ap-webrtc-whip.ap.sd-rtn.com}
+      BACKEND_API_TOKEN: ${BACKEND_API_TOKEN:?Set BACKEND_API_TOKEN}
+      NEXT_ROUTER_API_KEY: ${NEXT_ROUTER_API_KEY:?Set NEXT_ROUTER_API_KEY}
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8800/healthz').then(r => r.json()).then(h => process.exit(h.ready && h.modelProvider === 'next-router' ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: proxy
+      traefik.http.routers.sniper-voice.rule: "Host(`${SNIPER_HOST:?Set SNIPER_HOST}`)"
+      traefik.http.routers.sniper-voice.entrypoints: websecure
+      traefik.http.routers.sniper-voice.tls: "true"
+      traefik.http.services.sniper-voice.loadbalancer.server.port: "8800"
+
+networks:
+  proxy:
+    external: true
