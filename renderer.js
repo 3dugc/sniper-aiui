@@ -19,8 +19,16 @@ export async function loadStreet() {
   if (track.length !== count * motion.count * fields) throw new Error('站台走位数据不完整');
   const backgrounds = await loadBackdrop();
   const sheets = [];
-  const positions = motion.entities.map((entity, order) => ({ground: entity.ground ? 1 : 0, actor: !!entity.id, order}));
+  const positions = motion.entities.map((entity, order) => ({
+    ground:entity.ground ? 1 : 0, actor:!!entity.id, order,
+    reaction:backgrounds.origami.roles[entity.id]
+  }));
   const visible = [];
+  const leads = {
+    conductor:positions[motion.entities.findIndex(e=>e.id==='conductor')],
+    courier:positions[motion.entities.findIndex(e=>e.id==='courier')]
+  };
+  const body = {};
 
   function release() {
     for (const image of sheets) image.close?.();
@@ -38,7 +46,7 @@ export async function loadStreet() {
     throw error;
   }
 
-  function draw(ctx, width, height, pan, timeSeconds) {
+  function draw(ctx, width, height, pan, timeSeconds, event=null) {
     if (!sheets.length || width <= 0 || height <= 0) return;
     const scale = Math.min(width / worldWidth, height / worldHeight);
     const w = worldWidth * scale, h = worldHeight * scale;
@@ -57,7 +65,7 @@ export async function loadStreet() {
       ctx.save();
       ctx.translate(ox, oy);
     }
-    backgrounds.drawBackdrop(ctx, w, h, pan, elapsed);
+    backgrounds.drawBackdrop(ctx, w, h, pan, elapsed, event);
     const camera=pan*w;
     let shown=0;
     for (let i = 0; i < count; i++) {
@@ -101,6 +109,12 @@ export async function loadStreet() {
     }
     visible.length=shown;
     visible.sort(byDepth);
+    const lead=event && leads[event.actor];
+    if(lead){
+      body.center=(lead.lastX*.25-worldWidth*(pan+.5))*lead.factor+worldWidth*.5;
+      body.foot=lead.y*.25;
+      body.size=lead.lastSize*.25;
+    }
     // Only the near, wet flagstones mirror passengers. Keep the reflections
     // below the shoes and behind the entire crowd in a single flipped pass.
     ctx.save();
@@ -118,9 +132,11 @@ export async function loadStreet() {
     ctx.restore();
     for (let i=0;i<shown;i++) {
       const item=visible[i],tex=item.tex;
+      if (item===lead && backgrounds.origami.pose(ctx,body,event,scale))continue;
+      if (event && item.reaction && backgrounds.origami.reaction(ctx,item,event,elapsed,scale))continue;
       ctx.drawImage(sheets[tex[0]],tex[1],tex[2],tex[3],tex[4],item.x,item.top,item.w,item.h);
     }
-    backgrounds.foreground(ctx,scale,pan,elapsed);
+    backgrounds.foreground(ctx,scale,pan,elapsed,lead?event:null,body);
     if (ox || oy) ctx.restore();
   }
 

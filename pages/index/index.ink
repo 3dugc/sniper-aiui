@@ -51,8 +51,8 @@ export default {
   justify-content: center;
   background-color: #000000;
 }
-.title { font-size: 26px; color: #48ff62; }
-.subtitle { margin-top: 8px; font-size: 14px; color: #279839; }
+.title { font-size: 26px; color: #00ff00; }
+.subtitle { margin-top: 8px; font-size: 14px; color: #009800; }
 .entry {
   display: flex;
   justify-content: center;
@@ -60,9 +60,9 @@ export default {
   height: 42px;
   padding: 0 18px;
   margin-top: 24px;
-  border: 1px solid #2caa3f;
+  border: 1px solid #00aa00;
   border-radius: 10px;
 }
-.entry-label { font-size: 16px; color: #4df764; }
-.error { margin-top: 10px; font-size: 14px; color: #42cc55; }
+.entry-label { font-size: 16px; color: #00f700; }
+.error { margin-top: 10px; font-size: 14px; color: #00cc00; }
 </style>

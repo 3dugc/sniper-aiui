@@ -1,6 +1,7 @@
 <script setup>
 import { loadStreet } from '../../renderer.js';
 import { StreetLook } from '../../look.js';
+import { StationStory } from '../../story.js';
 
 const width = 480, height = 320;
 const fallbackFrameMs = 1000 / 30;
@@ -34,6 +35,7 @@ export default {
     this.generation = 0;
     this.timer = null;
     this.look = new StreetLook();
+    this.story = new StationStory();
     this.elapsed = 0;
     this.bench = query?.bench === 'pan' ? 'pan' : query?.bench === 'still' ? 'still' : '';
   },
@@ -100,7 +102,7 @@ export default {
     let pan = this.look.update(Math.min(dt, .25));
     if (this.bench === 'pan') pan = .5 + .48 * Math.sin(this.elapsed * .48);
     else if (this.bench === 'still') pan = this.look.anchor;
-    this.street.draw(this.ctx, width, height, pan, this.elapsed);
+    this.street.draw(this.ctx, width, height, pan, this.elapsed, this.story.sample(pan,this.elapsed));
     const drawn = now();
     this.ctx.flush();
     const end = now();
@@ -149,5 +151,5 @@ export default {
 </page>
 <style>
 .viewport { width:480px; height:352px; display:flex; align-items:center; justify-content:center; background-color:#000000; }
-.message { position:absolute; color:#54f868; font-size:20px; }
+.message { position:absolute; color:#00f800; font-size:20px; }
 </style>
