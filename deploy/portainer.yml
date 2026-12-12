@@ -29,6 +29,7 @@ services:
       traefik.http.routers.sniper-voice.rule: "Host(`${SNIPER_HOST:?Set SNIPER_HOST}`)"
       traefik.http.routers.sniper-voice.entrypoints: websecure
       traefik.http.routers.sniper-voice.tls: "true"
+      traefik.http.routers.sniper-voice.tls.certresolver: letsencrypt
       traefik.http.services.sniper-voice.loadbalancer.server.port: "8800"
 
 networks:
