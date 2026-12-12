@@ -1,0 +1,10 @@
+{
+  "agentName": "狙击手",
+  "agentDesc": "深圳黑客松参赛项目。在雨后末班车站观察街景与候车人群。",
+  "nativeVersion": "1.0.0",
+  "inkVersion": ">=0.21.0",
+  "pages": ["pages/index/index", "pages/street/index"],
+  "window": {
+    "navigationBarTitleText": "狙击手"
+  }
+}
