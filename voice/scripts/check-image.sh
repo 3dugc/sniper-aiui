@@ -62,8 +62,9 @@ assert.ok(session.whip.token);
 const stopped = await post('/voice/sessions/' + session.id + '/stop', undefined, 200);
 assert.equal(stopped.stopped, true);
 const street = await post(games, { campaign: 'street', order: ['courier', 'clockmaker'] }, 201);
-const incoming = await post(games + '/' + street.id + '/action', { type: 'answer', callId: street.call.id }, 200);
+const incoming = await post(games + '/' + street.id + '/action', { type: 'answer', callId: street.call.id, extraSeconds: 45 }, 200);
 assert.equal(incoming.briefing.target, '送信员');
-assert.match(incoming.briefing.text, /45秒/);
+assert.match(incoming.briefing.text, /电话线.*90秒.*护目镜/);
+assert.doesNotMatch(incoming.briefing.text, /玩家|游戏|修钟师/);
 console.log('Verified container health, auth, street and legacy calls, briefing gate and WHIP reservation cleanup.');
 NODE
