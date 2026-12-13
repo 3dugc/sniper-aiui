@@ -272,6 +272,7 @@ export function createSessionService({
         }
         const transcripts = await record.transcriptPromise;
         lookup(id, owner);
+        record.dispatch?.observeTopics?.(transcripts);
         return { transcripts };
       } catch (error) {
         if (error instanceof ServiceError) throw error;

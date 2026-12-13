@@ -110,8 +110,9 @@ test('station voice, private notes and the fallback stay on the station call onl
   assert.match(station.llm.failure_message, /杂音/);
   const instruction = station.llm.system_messages[0].content;
   assert.match(instruction, /暗房/);
-  assert.match(instruction, /不说游戏、玩家/);
-  assert.match(instruction, /上次记录负25分。\n挂断后，你有45秒。/);
+  assert.match(instruction, /这是不是游戏.*只答“我是夜线。钟楼下的暗房里，只有我接电话。”/);
+  assert.match(instruction, /上次记录负25分。.*挂断后，你有45秒。/s);
+  assert.match(instruction, /纸鹤.*萤火虫.*维修单/s);
   assert.equal(legacy.tts.params.voice, 'Cherry');
   assert.doesNotMatch(legacy.llm.system_messages[0].content, /暗房|负25分/);
 });

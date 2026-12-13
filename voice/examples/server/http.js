@@ -178,8 +178,8 @@ export function createVoiceHandler({ service, nightLineGame, authorize, allowedO
         const { gameId, callId, captionMode } = body;
         if (typeof gameId !== 'string' || typeof callId !== 'string')
           throw new ServiceError(400, 'INVALID_DISPATCH_CALL');
-        const { briefing, attach, stationRecord } = await nightLineGame.prepareVoice(gameId, owner, callId);
-        const dispatch = { gameId, callId, briefing: briefing.title ? briefing.text : undefined, stationRecord };
+        const { briefing, attach, stationRecord, observeTopics } = await nightLineGame.prepareVoice(gameId, owner, callId);
+        const dispatch = { gameId, callId, briefing: briefing.title ? briefing.text : undefined, stationRecord, observeTopics };
         const session = await service.createSession(owner, { captionMode, dispatch });
         const voiceId = session.id;
         // stopSession marks the record closing synchronously. The sweeper

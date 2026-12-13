@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ServiceError } from './errors.js';
 import { streetAssignment, streetBrief } from './street-brief.js';
+import { lastStationTopic, stationContext } from './station-lore.js';
 
 const ringDuration = 25_000;
 const idleLifetime = 2 * 60 * 60 * 1000;
@@ -195,7 +196,12 @@ export function createNightLineGameStore({ now = Date.now } = {}) {
       if (game.voice !== pending) throw staleCall();
       return {
         briefing,
-        stationRecord: game.assignment.record,
+        stationRecord: stationContext(game),
+        observeTopics(turns) {
+          if (game.voice !== pending || game.phase !== 'connected') return;
+          const topic = lastStationTopic(turns);
+          if (topic) game.lastTopic = topic;
+        },
         attach(voiceId, stop) {
           if (game.voice !== pending) {
             stop();
@@ -309,7 +315,9 @@ export function createNightLineGameStore({ now = Date.now } = {}) {
         case 'next':
           if (game.campaign === 'street') {
             if (game.phase !== 'playing') throw unavailable();
-            game.assignment = streetAssignment(input.order, input.result, game.assignment.total);
+            const next = streetAssignment(input.order, input.result, game.assignment.total);
+            game.lastFace = game.assignment.target;
+            game.assignment = next;
             game.missionIndex++;
             ring(game, { newCall: true });
             break;
