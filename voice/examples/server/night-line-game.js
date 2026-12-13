@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ServiceError } from './errors.js';
+import { streetBrief } from './street-brief.js';
 
 const ringDuration = 25_000;
 const idleLifetime = 2 * 60 * 60 * 1000;
@@ -68,7 +69,9 @@ function campaignMissions(game) {
   return game.campaign === 'sniper' ? sniperMissions : missions;
 }
 
-function makeBrief(game, mission) {
+function makeBrief(game) {
+  if (game.campaign === 'street') return { ...game.streetBrief };
+  const mission = campaignMissions(game)[game.missionIndex];
   if (game.campaign !== 'sniper') return { text: mission.text, summary: mission.summary };
   return {
     title: mission.title,
@@ -80,6 +83,12 @@ function makeBrief(game, mission) {
 
 export function createNightLineGameStore({ now = Date.now } = {}) {
   const games = new Map();
+
+  function releaseVoice(game) {
+    const previous = game.voice;
+    game.voice = null;
+    return previous?.stop();
+  }
 
   function ring(game, { newCall = false } = {}) {
     if (newCall) game.callId = randomUUID();
@@ -102,8 +111,8 @@ export function createNightLineGameStore({ now = Date.now } = {}) {
   }
 
   function snapshot(game) {
-    const chapters = campaignMissions(game);
-    const mission = chapters[game.missionIndex];
+    const chapters = game.campaign === 'street' ? null : campaignMissions(game);
+    const mission = chapters?.[game.missionIndex];
     const sniper = game.campaign === 'sniper';
     const briefingVisible = ['connected', 'playing', 'report', 'finished'].includes(game.phase);
     const callActive = ['ringing', 'missed', 'connected'].includes(game.phase);
@@ -112,10 +121,9 @@ export function createNightLineGameStore({ now = Date.now } = {}) {
       id: game.id,
       phase: game.phase,
       missionNumber: game.missionIndex + 1,
-      missionCount: chapters.length,
+      missionCount: chapters?.length ?? null,
+      ...(game.campaign && { campaign: game.campaign, missionId: game.callId }),
       ...(sniper && {
-        campaign: 'sniper',
-        missionId: game.callId,
         intel: ['report', 'finished'].includes(game.phase) && game.intel ? { ...game.intel } : null,
       }),
       call: callActive ? {
@@ -123,8 +131,8 @@ export function createNightLineGameStore({ now = Date.now } = {}) {
         caller: '夜线调度',
         expiresAt: game.phase === 'ringing' ? game.expiresAt : null,
       } : null,
-      briefing: briefingVisible ? makeBrief(game, mission) : null,
-      challenge: playing ? {
+      briefing: briefingVisible ? makeBrief(game) : null,
+      challenge: playing && mission ? {
         prompt: mission.prompt,
         options: mission.options.map((option) => ({ ...option })),
         step: game.step + 1,
@@ -138,15 +146,30 @@ export function createNightLineGameStore({ now = Date.now } = {}) {
     if (game.callId !== callId) throw staleCall();
   }
 
+  function checkVoice(game, voiceId) {
+    if (game.campaign === 'street' && (!voiceId || game.voice?.id !== voiceId)) throw staleCall();
+  }
+
+  function connected(id, owner, callId) {
+    const game = get(id, owner);
+    checkCall(game, callId);
+    if (game.phase !== 'connected') throw unavailable();
+    return game;
+  }
+
   return {
-    create(owner, { campaign } = {}) {
-      if (campaign !== undefined && campaign !== 'sniper')
+    create(owner, { campaign, order, previous } = {}) {
+      if (campaign !== undefined && campaign !== 'sniper' && campaign !== 'street')
         throw new ServiceError(400, 'INVALID_CAMPAIGN');
       for (const [id, game] of games) {
-        if (game.updatedAt + idleLifetime <= now()) games.delete(id);
+        if (game.updatedAt + idleLifetime <= now()) {
+          releaseVoice(game);
+          games.delete(id);
+        }
       }
       if (games.size >= maxGames) throw new ServiceError(429, 'GAME_LIMIT');
       const game = { id: randomUUID(), owner, campaign, missionIndex: 0, step: 0, updatedAt: now() };
+      if (campaign === 'street') game.streetBrief = streetBrief(order, previous);
       ring(game, { newCall: true });
       games.set(game.id, game);
       return snapshot(game);
@@ -156,28 +179,65 @@ export function createNightLineGameStore({ now = Date.now } = {}) {
       return snapshot(get(id, owner));
     },
 
-    getBrief(id, owner, callId) {
-      const game = get(id, owner);
-      checkCall(game, callId);
-      if (game.phase !== 'connected') throw unavailable();
-      return makeBrief(game, campaignMissions(game)[game.missionIndex]);
+    async prepareVoice(id, owner, callId) {
+      const game = connected(id, owner, callId);
+      const briefing = makeBrief(game);
+      if (game.campaign !== 'street') return { briefing };
+
+      // Reconnecting keeps the call and cards, but only the newest reservation
+      // may play the brief. A hangup can arrive before reservation completes.
+      const stopping = releaseVoice(game);
+      game.briefQueued = false;
+      const pending = { stop: () => stopping };
+      game.voice = pending;
+      // Wait for the old slot even if a second reconnect overtakes this one.
+      if (stopping) await stopping;
+      if (game.voice !== pending) throw staleCall();
+      return {
+        briefing,
+        attach(voiceId, stop) {
+          if (game.voice !== pending) {
+            stop();
+            throw staleCall();
+          }
+          pending.id = voiceId;
+          pending.stop = stop;
+        },
+      };
     },
 
-    markBriefQueued(id, owner, callId) {
+    getBrief(id, owner, callId, voiceId) {
+      const game = connected(id, owner, callId);
+      checkVoice(game, voiceId);
+      return makeBrief(game);
+    },
+
+    markBriefQueued(id, owner, callId, voiceId) {
       const game = get(id, owner);
-      if (game.campaign !== 'sniper') return;
+      if (!game.campaign) return;
       checkCall(game, callId);
+      checkVoice(game, voiceId);
       if (game.phase === 'connected') game.briefQueued = true;
       else if (!game.briefQueued) throw unavailable();
     },
 
     act(id, owner, input) {
+      if (input?.type === 'close') {
+        const game = games.get(id);
+        if (game) {
+          if (game.owner !== owner) throw new ServiceError(404, 'GAME_NOT_FOUND');
+          if (game.campaign !== 'street') throw unavailable();
+          releaseVoice(game);
+          games.delete(id);
+        }
+        return { closed: true };
+      }
       const game = get(id, owner);
       if (!input || typeof input.type !== 'string') throw new ServiceError(400, 'INVALID_ACTION');
       const { type, callId, optionId, step, missionNumber, missionId } = input;
       const sniper = game.campaign === 'sniper';
       if (['answer', 'later', 'redial', 'confirm', 'hangup'].includes(type)) checkCall(game, callId);
-      if (sniper && ['fire', 'next', 'restart'].includes(type) &&
+      if (game.campaign && ['fire', 'next', 'restart'].includes(type) &&
           (missionNumber !== game.missionIndex + 1 || missionId !== game.callId)) throw staleCall();
       switch (type) {
         case 'answer':
@@ -190,6 +250,7 @@ export function createNightLineGameStore({ now = Date.now } = {}) {
         case 'hangup':
           if (game.phase === 'missed') break;
           if (game.phase !== (type === 'later' ? 'ringing' : 'connected')) throw unavailable();
+          releaseVoice(game);
           game.phase = 'missed';
           game.briefQueued = false;
           game.feedback = '这通任务电话可回拨';
@@ -197,17 +258,18 @@ export function createNightLineGameStore({ now = Date.now } = {}) {
         case 'redial':
           if (game.phase === 'ringing') break;
           if (game.phase !== 'missed') throw unavailable();
-          ring(game, { newCall: sniper });
+          ring(game, { newCall: !!game.campaign });
           break;
         case 'confirm':
           if (['playing', 'report', 'finished'].includes(game.phase)) break;
           if (game.phase !== 'connected') throw unavailable();
-          if (sniper && !game.briefQueued) throw new ServiceError(409, 'BRIEF_NOT_QUEUED');
+          if (game.campaign && !game.briefQueued) throw new ServiceError(409, 'BRIEF_NOT_QUEUED');
+          releaseVoice(game);
           game.phase = 'playing';
           game.feedback = '';
           break;
         case 'select': {
-          if (sniper) throw unavailable();
+          if (game.campaign) throw unavailable();
           if (game.phase === 'report') break;
           if (game.phase !== 'playing') throw unavailable();
           const mission = missions[game.missionIndex];
@@ -243,6 +305,13 @@ export function createNightLineGameStore({ now = Date.now } = {}) {
           break;
         }
         case 'next':
+          if (game.campaign === 'street') {
+            if (game.phase !== 'playing') throw unavailable();
+            game.streetBrief = streetBrief(input.order, input.result, game.streetBrief.total);
+            game.missionIndex++;
+            ring(game, { newCall: true });
+            break;
+          }
           if (missionNumber !== undefined && missionNumber !== game.missionIndex + 1) break;
           if (['ringing', 'finished'].includes(game.phase)) break;
           if (game.phase !== 'report') throw unavailable();
@@ -258,6 +327,7 @@ export function createNightLineGameStore({ now = Date.now } = {}) {
           }
           break;
         case 'restart':
+          if (game.campaign === 'street') throw unavailable();
           if (game.phase === 'ringing' && game.missionIndex === 0) break;
           if (game.phase !== 'finished') throw unavailable();
           game.missionIndex = 0;

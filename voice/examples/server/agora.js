@@ -171,7 +171,9 @@ export function createAgoraAgentFactory({
                       role: 'system',
                       content: dispatchMode
                         ? (dispatchBriefing
-                          ? '你是虚构游戏《狙击手》的组织联络员。用一两句中文回答简报中的地点、记号或需要查找的情报。凡未写明的线索，就说现场核对。不要变更目标，也不要替玩家确认领取。当前简报：' + dispatchBriefing
+                          ? '你是虚构游戏《狙击手》的夜线联络员。像打电话一样，每次用一两句自然的中文回答。' +
+                            '只按简报回答玩家问到的上局成绩、照片、时限或剧情线索。未写明的内容请玩家在游戏里核对。' +
+                            '不要编造或更改任务，不要替玩家说“收到”，不提供现实中的武器或伤害指导。\n' + dispatchBriefing
                           : '你是纸城训练场的电话调度员。请用简短中文回应来电者，只作确认。调度台会播报正式任务，勿编造或更改任务。')
                         : interpreterInstructions,
                     }],

@@ -133,11 +133,17 @@ export function createSessionService({
       if (closing) throw new ServiceError(503, 'SERVER_STOPPING');
       if (captionMode !== undefined && captionMode !== 'relay')
         throw new ServiceError(400, 'INVALID_SESSION_OPTIONS');
-      if (
-        records.size >= maxSessions * 4 ||
-        [...records.values()].filter((r) => !r.stopped).length >= maxSessions
-      ) {
+      if ([...records.values()].filter((r) => !r.stopped).length >= maxSessions) {
         throw new ServiceError(429, 'SESSION_LIMIT');
+      }
+      // Keep recent completed stops idempotent, but never let those receipts
+      // consume the capacity needed by a new call during a reconnect burst.
+      if (records.size >= maxSessions * 4) {
+        let oldest;
+        for (const record of records.values()) {
+          if (record.stopped && (!oldest || record.closedAt < oldest.closedAt)) oldest = record;
+        }
+        if (oldest) records.delete(oldest.id);
       }
       const id = randomUUID();
       const { uid, botUid } = participantUids(id);

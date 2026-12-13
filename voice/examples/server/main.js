@@ -13,6 +13,7 @@ if (nightLineMode && profile === 'interpreter' && env.AGORA_MODEL_PROVIDER === '
 const nightLineGame = nightLineMode
   ? (await import('./night-line-game.js')).createNightLineGameStore()
   : undefined;
+if (nightLineGame) health.streetCalls = true;
 let captionBrowser;
 let service;
 let voiceHandler;

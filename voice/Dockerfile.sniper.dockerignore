@@ -20,5 +20,6 @@
 !examples/server/logging.js
 !examples/server/main.js
 !examples/server/night-line-game.js
+!examples/server/street-brief.js
 !examples/server/sessions.js
 !examples/server/token.js

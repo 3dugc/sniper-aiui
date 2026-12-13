@@ -32,6 +32,7 @@ for (let attempt = 0; attempt < 60; attempt++) {
 }
 assert.equal(health?.ready, true);
 assert.equal(health.modelProvider, 'next-router');
+assert.equal(health.streetCalls, true);
 const token = nightLineToken(process.env.BACKEND_API_TOKEN, 'sniper');
 async function post(path, body, status, authorized = true) {
   const response = await fetch(base + path, {
@@ -60,5 +61,9 @@ assert.equal(session.captionMode, 'unavailable');
 assert.ok(session.whip.token);
 const stopped = await post('/voice/sessions/' + session.id + '/stop', undefined, 200);
 assert.equal(stopped.stopped, true);
-console.log('Verified container health, auth, first incoming call, briefing gate and WHIP reservation cleanup.');
+const street = await post(games, { campaign: 'street', order: ['courier', 'clockmaker'] }, 201);
+const incoming = await post(games + '/' + street.id + '/action', { type: 'answer', callId: street.call.id }, 200);
+assert.equal(incoming.briefing.target, '送信员');
+assert.match(incoming.briefing.text, /45秒/);
+console.log('Verified container health, auth, street and legacy calls, briefing gate and WHIP reservation cleanup.');
 NODE

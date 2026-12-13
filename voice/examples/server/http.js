@@ -138,8 +138,9 @@ export function createVoiceHandler({ service, nightLineGame, authorize, allowedO
       if (typeof owner !== 'string' || !owner) throw new ServiceError(401, 'UNAUTHORIZED');
       if (createGame) {
         const options = hasBody ? await readBody(request, 1024) : {};
+        const keys = options?.campaign === 'street' ? ['campaign', 'order', 'previous'] : ['campaign'];
         if (!options || typeof options !== 'object' || Array.isArray(options) ||
-            Object.keys(options).some((name) => name !== 'campaign')) throw new ServiceError(400, 'INVALID_GAME_OPTIONS');
+            Object.keys(options).some((name) => !keys.includes(name))) throw new ServiceError(400, 'INVALID_GAME_OPTIONS');
         return reply(201, nightLineGame.create(owner, options));
       }
       if (gameRoute) {
@@ -153,11 +154,11 @@ export function createVoiceHandler({ service, nightLineGame, authorize, allowedO
         if (typeof body.voiceId !== 'string' || !/^[\da-f-]{36}$/.test(body.voiceId) ||
             typeof body.callId !== 'string' || Object.keys(body).length !== 2)
           throw new ServiceError(400, 'INVALID_DISPATCH_CALL');
-        const { text } = nightLineGame.getBrief(gameId, owner, body.callId);
+        const { text } = nightLineGame.getBrief(gameId, owner, body.callId, body.voiceId);
         const playback = await service.speakDispatch(body.voiceId, owner, {
           gameId, callId: body.callId, text,
         });
-        if (playback.queued === true) nightLineGame.markBriefQueued(gameId, owner, body.callId);
+        if (playback.queued === true) nightLineGame.markBriefQueued(gameId, owner, body.callId, body.voiceId);
         return reply(200, playback);
       }
       if (!service) throw new ServiceError(503, 'VOICE_UNAVAILABLE');
@@ -173,16 +174,18 @@ export function createVoiceHandler({ service, nightLineGame, authorize, allowedO
           (hasBody && !Object.keys(body).length)
         )
           throw new ServiceError(400, 'INVALID_SESSION_OPTIONS');
-        let dispatch;
-        if (nightLineGame) {
-          if (typeof body.gameId !== 'string' || typeof body.callId !== 'string')
-            throw new ServiceError(400, 'INVALID_DISPATCH_CALL');
-          const briefing = nightLineGame.getBrief(body.gameId, owner, body.callId);
-          dispatch = { gameId: body.gameId, callId: body.callId, briefing: briefing.title ? briefing.text : undefined };
-        }
-        return reply(201, await service.createSession(owner, dispatch
-          ? { captionMode: body.captionMode, dispatch }
-          : body));
+        if (!nightLineGame) return reply(201, await service.createSession(owner, body));
+        const { gameId, callId, captionMode } = body;
+        if (typeof gameId !== 'string' || typeof callId !== 'string')
+          throw new ServiceError(400, 'INVALID_DISPATCH_CALL');
+        const { briefing, attach } = await nightLineGame.prepareVoice(gameId, owner, callId);
+        const dispatch = { gameId, callId, briefing: briefing.title ? briefing.text : undefined };
+        const session = await service.createSession(owner, { captionMode, dispatch });
+        const voiceId = session.id;
+        // stopSession marks the record closing synchronously. The sweeper
+        // retries a failed cloud stop even when the glasses have gone away.
+        attach?.(voiceId, () => service.stopSession(voiceId, owner).catch(() => {}));
+        return reply(201, session);
       }
       const match =
         /^\/voice\/sessions\/([\da-f-]{36})\/(start|stop|renew|token|rtm-token|transcripts|captions)$/.exec(
