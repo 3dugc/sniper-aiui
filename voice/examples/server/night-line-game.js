@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ServiceError } from './errors.js';
-import { streetBrief } from './street-brief.js';
+import { streetAssignment, streetBrief } from './street-brief.js';
 
 const ringDuration = 25_000;
 const idleLifetime = 2 * 60 * 60 * 1000;
@@ -169,7 +169,7 @@ export function createNightLineGameStore({ now = Date.now } = {}) {
       }
       if (games.size >= maxGames) throw new ServiceError(429, 'GAME_LIMIT');
       const game = { id: randomUUID(), owner, campaign, missionIndex: 0, step: 0, updatedAt: now() };
-      if (campaign === 'street') game.streetBrief = streetBrief(order, previous);
+      if (campaign === 'street') game.assignment = streetAssignment(order, previous);
       ring(game, { newCall: true });
       games.set(game.id, game);
       return snapshot(game);
@@ -195,6 +195,7 @@ export function createNightLineGameStore({ now = Date.now } = {}) {
       if (game.voice !== pending) throw staleCall();
       return {
         briefing,
+        stationRecord: game.assignment.record,
         attach(voiceId, stop) {
           if (game.voice !== pending) {
             stop();
@@ -243,6 +244,7 @@ export function createNightLineGameStore({ now = Date.now } = {}) {
         case 'answer':
           if (game.phase === 'connected') break;
           if (game.phase !== 'ringing') throw unavailable();
+          if (game.campaign === 'street') game.streetBrief = streetBrief(game.assignment, input.extraSeconds);
           game.phase = 'connected';
           game.feedback = '';
           break;
@@ -307,7 +309,7 @@ export function createNightLineGameStore({ now = Date.now } = {}) {
         case 'next':
           if (game.campaign === 'street') {
             if (game.phase !== 'playing') throw unavailable();
-            game.streetBrief = streetBrief(input.order, input.result, game.streetBrief.total);
+            game.assignment = streetAssignment(input.order, input.result, game.assignment.total);
             game.missionIndex++;
             ring(game, { newCall: true });
             break;

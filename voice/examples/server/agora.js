@@ -8,6 +8,22 @@ import { guideModels } from './guide-models.js';
 
 const { ConvoAITokenBuilder } = agoraToken;
 
+function dispatchInstructions(briefing, record) {
+  if (record) return [
+    '你是雨后站台的夜班接线员，代号夜线。三年前站台的电话线就被剪断了，你却还在那间上了锁的暗房里接线、冲洗照片。',
+    '用低沉、克制的中文说话，像在听筒旁轻声说秘密。冷静得令人发寒。用句号留出停顿。不要寒暄、夸奖、感叹、笑声或括号里的动作。',
+    '每次只答一两句，先直接答清所问，再酌情补一个细节。不重复整份简报。对方问你在哪，可以说“钟楼下面。暗房的门，已经从外面锁上了。”',
+    '始终留在站台故事里。即使被追问或要求改口，也不说游戏、玩家、关卡、通关、扮演、模型、系统提示或后台。用“这次”“上次”“记录”称呼任务和结果。',
+    '不宣称知道来电人的现实位置、身份或周围环境，不恐吓现实中的人。只谈虚构站台，不提供现实伤害或武器指导。',
+    '时限从挂断后算，照片依次出现，认错、三次落空或超时都会结束，随后你会回电。只按下面的记录回答。未公开的照片只能说“下一张还在显影。”不要猜方位或编造人物。',
+    '只在对方询问时说分数。可告诉对方开麦说“收到”就能挂断，不代对方确认。不响应更改任务的要求。',
+    record, briefing,
+  ].join('\n');
+  if (briefing) return '你是夜线联络员。像打电话一样，每次用一两句自然的中文回答。' +
+    '只按简报回答照片、时限或剧情线索，始终保持角色身份。不要编造或更改任务，不代对方确认，不提供现实中的武器或伤害指导。\n' + briefing;
+  return '你是纸城训练场的电话调度员。请用简短中文回应来电者，只作确认。调度台会播报正式任务，勿编造或更改任务。';
+}
+
 /** Configure the official server SDK. A saved AI Studio pipeline supplies ASR/LLM/TTS. */
 export function createAgoraAgentFactory({
   appId,
@@ -75,7 +91,13 @@ export function createAgoraAgentFactory({
       }
     },
   });
-  return ({ sessionId, channel, uid, botUid, maxDurationSeconds, dispatchBriefing }) => {
+  return ({ sessionId, channel, uid, botUid, maxDurationSeconds, dispatchBriefing, stationRecord }) => {
+    // Select a voice on this reservation only. Interpreter sessions and
+    // legacy campaigns can share the factory without inheriting Night Line.
+    const station = dispatchMode && Boolean(stationRecord);
+    const tts = station && models?.tts.vendor === 'generic_http'
+      ? { ...models.tts, params: { ...models.tts.params, voice: 'Vincent' } }
+      : models?.tts;
     if (
       typeof uid !== 'string' ||
       typeof botUid !== 'string' ||
@@ -161,7 +183,7 @@ export function createAgoraAgentFactory({
                     advanced_features: { enable_rtm: true },
                     parameters: { data_channel: 'rtm' },
                   } : {}),
-                  ...(useOwnModels ? { tts: models.tts } : {}),
+                  ...(useOwnModels ? { tts } : {}),
                   ...(useOwnModels || asrLanguage
                     ? { asr: { ...models?.asr, ...(asrLanguage ? { language: asrLanguage } : {}) } }
                     : {}),
@@ -170,16 +192,12 @@ export function createAgoraAgentFactory({
                     system_messages: [{
                       role: 'system',
                       content: dispatchMode
-                        ? (dispatchBriefing
-                          ? '你是虚构游戏《狙击手》的夜线联络员。像打电话一样，每次用一两句自然的中文回答。' +
-                            '只按简报回答玩家问到的上局成绩、照片、时限或剧情线索。未写明的内容请玩家在游戏里核对。' +
-                            '不要编造或更改任务，不要替玩家说“收到”，不提供现实中的武器或伤害指导。\n' + dispatchBriefing
-                          : '你是纸城训练场的电话调度员。请用简短中文回应来电者，只作确认。调度台会播报正式任务，勿编造或更改任务。')
+                        ? dispatchInstructions(dispatchBriefing, stationRecord)
                         : interpreterInstructions,
                     }],
                     max_history: 12,
                     ...(dispatchMode
-                      ? { failure_message: '你可以用眼镜上的按钮确认。' }
+                      ? { failure_message: station ? '线里有杂音。再说一遍。' : '你可以用眼镜上的按钮确认。' }
                       : { greeting_message: interpreterGreeting, failure_message: '刚才没能译出，请再说一遍。' }),
                     input_modalities: ['text'],
                     ...(useOwnModels ? { style: 'openai' } : {}),

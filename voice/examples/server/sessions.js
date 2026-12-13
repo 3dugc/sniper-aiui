@@ -208,6 +208,7 @@ export function createSessionService({
             botUid: record.botUid,
             maxDurationSeconds: Math.ceil(maxDurationMs / 1000),
             ...(record.dispatch?.briefing ? { dispatchBriefing: record.dispatch.briefing } : {}),
+            ...(record.dispatch?.stationRecord ? { stationRecord: record.dispatch.stationRecord } : {}),
           });
           await record.agent.start();
           record.started = true;

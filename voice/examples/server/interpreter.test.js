@@ -88,3 +88,30 @@ for (const profile of ['interpreter', 'pipeline']) {
     assert.match(calls[1].path, /\/leave$/);
   });
 }
+
+test('station voice, private notes and the fallback stay on the station call only', async t => {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    calls.push(JSON.parse(options.body).properties);
+    return Response.json({ agent_id: 'test-agent' });
+  });
+  const factory = createAgoraAgentFactory({
+    appId: demoEnv.AGORA_APP_ID, certificate: demoEnv.AGORA_APP_CERTIFICATE, area: 'CN',
+    useOwnModels: true, dispatchMode: true,
+    modelEnv: { AGORA_MODEL_PROVIDER: 'next-router', NEXT_ROUTER_API_KEY: 'test-router' },
+  });
+  const common = { channel: 'test-channel', uid: 'player', botUid: 'dispatcher', maxDurationSeconds: 60 };
+  await factory({ ...common, sessionId: 'station', dispatchBriefing: '挂断后，你有45秒。', stationRecord: '上次记录负25分。' }).start();
+  await factory({ ...common, sessionId: 'legacy', dispatchBriefing: '两盏灯' }).start();
+  const [station, legacy] = calls;
+  assert.equal(station.tts.params.voice, 'Vincent');
+  assert.equal(station.tts.params.response_format, 'pcm');
+  assert.equal(station.llm.greeting_message, undefined);
+  assert.match(station.llm.failure_message, /杂音/);
+  const instruction = station.llm.system_messages[0].content;
+  assert.match(instruction, /暗房/);
+  assert.match(instruction, /不说游戏、玩家/);
+  assert.match(instruction, /上次记录负25分。\n挂断后，你有45秒。/);
+  assert.equal(legacy.tts.params.voice, 'Cherry');
+  assert.doesNotMatch(legacy.llm.system_messages[0].content, /暗房|负25分/);
+});

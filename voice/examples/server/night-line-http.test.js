@@ -161,8 +161,8 @@ test('street calls review each outcome, brief the actual next deal, and require 
   const service = createSessionService({
     appId: 'a'.repeat(32), certificate: 'b'.repeat(32),
     baseURL: 'https://voice.example.test', maxSessions: 2,
-    createAgent: ({ dispatchBriefing }) => ({
-      async start() { conversations.push({ prompt: dispatchBriefing }); },
+    createAgent: ({ dispatchBriefing, stationRecord }) => ({
+      async start() { conversations.push({ prompt: dispatchBriefing, stationRecord }); },
       async speak(text) { conversations.at(-1).spoken = text; },
       async stop() { conversations.at(-1).ended = true; },
     }),
@@ -170,22 +170,22 @@ test('street calls review each outcome, brief the actual next deal, and require 
   const handler = createVoiceHandler({ service, nightLineGame: createNightLineGameStore(), authorize: () => 'player' });
   const rounds = [
     {
-      order: ['courier'], text: /欢迎来到雨后站台.*30秒.*送信员/,
+      order: ['courier'], text: /雨后站台.*电话线.*30秒.*送信员.*护目镜.*三角章/, record: /首次接线/,
       result: { outcome: 'success', done: 1, total: 1, score: 325, misses: 0 },
     },
     {
-      order: ['conductor', 'clockmaker'], text: /全部完成.*325分.*45秒.*2张.*值班员/,
+      order: ['conductor', 'clockmaker'], text: /认对了.*45秒.*2张.*值班员.*大檐帽/, record: /全部完成.*325分/,
       result: { outcome: 'wrong', done: 1, total: 2, score: 75, misses: 1 },
     },
     {
-      order: ['bookseller', 'violinist', 'painter'], text: /认错人.*75分.*60秒.*3张.*旧书商/,
+      order: ['bookseller', 'violinist', 'painter'], text: /认错人.*60秒.*3张.*旧书商.*披肩/, record: /完成1张.*75分/,
       result: { outcome: 'misses', done: 0, total: 3, score: -75, misses: 3 },
     },
     {
-      order: ['composer'], text: /三次落空.*负75分.*30秒.*作曲家/,
+      order: ['composer'], text: /三次落空.*30秒.*作曲家.*耳罩/, record: /三次落空.*负75分/,
       result: { outcome: 'timeout', done: 0, total: 1, score: 0, misses: 0 },
     },
-    { order: ['raincoat', 'stationer'], text: /时间用完了.*0分.*45秒.*雨披客/ },
+    { order: ['raincoat', 'stationer'], text: /时间用完了.*45秒.*雨披客.*兜帽/, record: /时间用完了.*0分/ },
   ];
   const opened = await post(handler, '/night-line/games', { campaign: 'street', order: rounds[0].order });
   assert.equal(opened.status, 201);
@@ -203,6 +203,8 @@ test('street calls review each outcome, brief the actual next deal, and require 
     const { missionId, missionNumber } = state;
     const { briefing } = (await act('answer', { callId })).body;
     assert.match(briefing.text, round.text);
+    assert.doesNotMatch(briefing.text, /游戏|玩家|开局|关卡|得分|\d分|声网|欢迎/);
+    assert.match(briefing.text, /挂断后.*秒.*收到/);
     assert.doesNotMatch(JSON.stringify(briefing), /修钟师|琴手|画家|记录员/);
     assert.equal((await act('confirm', { callId })).body.error, 'BRIEF_NOT_QUEUED');
     const { id: voiceId } = (await post(handler, '/voice/sessions', { gameId, callId })).body;
@@ -214,7 +216,9 @@ test('street calls review each outcome, brief the actual next deal, and require 
     assert.equal(playing.challenge, null);
     assert.equal(playing.call, null);
     assert.equal((await post(handler, voiceURL + '/stop')).body.stopped, true);
-    assert.deepEqual(conversations[i], { prompt: briefing.text, spoken: briefing.text, ended: true });
+    const { stationRecord, ...call } = conversations[i];
+    assert.match(stationRecord, round.record);
+    assert.deepEqual(call, { prompt: briefing.text, spoken: briefing.text, ended: true });
     if (!round.result) break;
     const next = { missionId, missionNumber, order: rounds[i + 1].order, result: round.result };
     const callback = await act('next', next);
@@ -249,10 +253,16 @@ test('street recovery retains a reviewed deal through missed calls and rejects i
   const callId = redial.call.id;
   assert.notEqual(callId, call.id);
   assert.equal((await act('answer', { callId: call.id })).status, 409);
-  const connected = (await act('answer', { callId })).body;
-  assert.match(connected.briefing.text, /时间用完了.*负25分.*平檐旅客/);
+  for (const extraSeconds of [-2, 3, 32, null, '10']) {
+    assert.equal((await act('answer', { callId, extraSeconds })).status, 400);
+  }
+  const connected = (await act('answer', { callId, extraSeconds: 8 })).body;
+  assert.match(connected.briefing.text, /时间用完了.*38秒.*平檐旅客/);
+  assert.equal(connected.briefing.seconds, 38);
+  assert.deepEqual((await act('answer', { callId })).body.briefing, connected.briefing);
   assert.throws(() => store.markBriefQueued(id, 'player', callId), { code: 'CALL_CHANGED' });
   const reservation = await store.prepareVoice(id, 'player', callId);
+  assert.match(reservation.stationRecord, /负25分/);
   reservation.attach('test', () => {});
   store.markBriefQueued(id, 'player', callId, 'test');
   const playing = (await act('confirm', { callId })).body;
